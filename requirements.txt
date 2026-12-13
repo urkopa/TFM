@@ -1,0 +1,49 @@
+# =============================================================================
+# Dependencias directas del proyecto
+# Instalación:  pip install -r requirements.txt
+# Entorno exacto congelado: requirements.lock.txt (pip freeze)
+# =============================================================================
+
+# --- Núcleo de datos ---------------------------------------------------------
+pandas>=2.2
+numpy>=1.26
+pyarrow>=15.0          # parquet
+openpyxl>=3.1          # Excel
+
+# --- Configuración y utilidades ---------------------------------------------
+PyYAML>=6.0
+python-dotenv>=1.0
+rich>=13.0
+tqdm>=4.66
+
+# --- HTTP y clientes de LLM --------------------------------------------------
+requests>=2.31
+httpx>=0.27
+tenacity>=8.2          # reintentos con backoff
+jsonschema>=4.21       # validación de las salidas estructuradas
+openai>=1.40           # cliente del proveedor OpenAI
+
+# --- Análisis y visualización ------------------------------------------------
+matplotlib>=3.8
+seaborn>=0.13
+scikit-learn>=1.4
+scipy>=1.11
+statsmodels>=0.14
+
+# --- Fiabilidad entre anotadores --------------------------------------------
+krippendorff>=0.7
+pingouin>=0.5
+
+# --- NLP en español ----------------------------------------------------------
+spacy>=3.7             # requiere: python -m spacy download es_core_news_lg
+nltk>=3.8
+
+# --- Notebooks y Quarto ------------------------------------------------------
+jupyter-client>=8.6
+nbformat>=5.9
+nbclient>=0.9
+ipykernel>=6.29
+
+# --- Calidad y tests ---------------------------------------------------------
+pytest>=8.0
+ruff>=0.4

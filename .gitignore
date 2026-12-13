@@ -1,0 +1,84 @@
+# ---------------------------------------------------------------------------
+# Secretos y configuración local
+# ---------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+
+# ---------------------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+.venv/
+venv/
+env/
+.python-version
+
+# ---------------------------------------------------------------------------
+# Datos: no se versionan (tamaño, licencias y protección de datos)
+# Se conservan las carpetas con .gitkeep
+# ---------------------------------------------------------------------------
+data/raw/*
+!data/raw/.gitkeep
+data/interim/*
+!data/interim/.gitkeep
+!data/interim/llm_responses/
+data/interim/llm_responses/*
+!data/interim/llm_responses/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+data/external/*
+!data/external/.gitkeep
+
+# ---------------------------------------------------------------------------
+# Resultados generados
+# ---------------------------------------------------------------------------
+outputs/figures/*
+!outputs/figures/.gitkeep
+outputs/tables/*
+!outputs/tables/.gitkeep
+reports/_build/
+*.quarto_ipynb
+# _freeze/ NO se ignora: congela los resultados de Quarto y forma parte
+# de la reproducibilidad del informe.
+
+# ---------------------------------------------------------------------------
+# Logs
+# ---------------------------------------------------------------------------
+logs/*
+!logs/.gitkeep
+*.log
+
+# ---------------------------------------------------------------------------
+# Notebooks: se versiona el .qmd / .py, no la salida ejecutada
+# ---------------------------------------------------------------------------
+.ipynb_checkpoints/
+notebooks/**/*.ipynb
+.jupyter_cache/
+
+# ---------------------------------------------------------------------------
+# Herramientas y sistema
+# ---------------------------------------------------------------------------
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+/.quarto/
+**/*.quarto_ipynb

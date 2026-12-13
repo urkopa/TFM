@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tono_v1.schema.json",
+  "title": "Salida de la tarea 'tono' (v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["valencia", "intensidad", "confianza", "evidencia", "razonamiento"],
+  "properties": {
+    "valencia": { "type": "string", "enum": ["positivo", "neutro", "negativo"] },
+    "intensidad": { "type": "string", "enum": ["baja", "media", "alta"] },
+    "confianza": { "type": "number", "minimum": 0, "maximum": 1 },
+    "evidencia": { "type": "string", "maxLength": 200 },
+    "razonamiento": { "type": "string", "maxLength": 500 }
+  }
+}

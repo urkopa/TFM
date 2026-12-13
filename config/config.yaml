@@ -1,0 +1,195 @@
+# =============================================================================
+# Configuración central del proyecto
+# Análisis de los tuits de los ministros del Gobierno de España
+# XIV legislatura (2020-2023) y XV legislatura (2023- )
+#
+# Todo lo que cambia entre ejecuciones (rutas, modelos, parámetros de análisis)
+# vive aquí. El código no debe contener rutas ni nombres de modelo hardcodeados.
+# Las credenciales NO van en este fichero: van en .env (ver .env.example).
+# =============================================================================
+
+project:
+  nombre: "proyecto_tuits_ia"
+  titulo: "Análisis de los tuits de los ministros del Gobierno de España (XIV y XV legislatura)"
+  autor: "Urko Peña Alonso"
+  institucion: ""            # completar: universidad / máster
+  director: ""               # completar: tutor/a del TFM
+  idioma: "es"
+  # Semilla única para todo el proyecto (muestreos, splits, inicializaciones).
+  semilla: 20260101
+  zona_horaria: "Europe/Madrid"
+
+# -----------------------------------------------------------------------------
+# Rutas (relativas a la raíz del proyecto; el código las resuelve con config.py)
+# -----------------------------------------------------------------------------
+rutas:
+  datos_raw: "data/raw"
+  datos_interim: "data/interim"
+  datos_processed: "data/processed"
+  respuestas_llm: "data/interim/llm_responses"
+  prompts: "docs/prompts"
+  figuras: "outputs/figures"
+  tablas: "outputs/tables"
+  logs: "logs"
+  informes: "reports"
+
+# -----------------------------------------------------------------------------
+# Corpus
+# -----------------------------------------------------------------------------
+corpus:
+  legislaturas: [14, 15]
+  # Fechas de referencia (se pueden ajustar cuando se cierre la extracción).
+  fecha_inicio: "2020-01-13"   # constitución del Congreso, XIV legislatura
+  fecha_fin: null              # null = hasta la fecha de extracción
+  idiomas: ["es"]
+  # Fichero analítico único que consume todo lo demás.
+  fichero_maestro: "data/processed/tuits_maestro.parquet"
+  # Contrato mínimo de columnas del fichero maestro. Si cambia, cambia aquí
+  # y en docs/libro_de_codigos.md.
+  columnas_minimas:
+    - tweet_id
+    - usuario
+    - nombre
+    - cargo
+    - ministerio
+    - legislatura
+    - fecha
+    - texto
+    - url
+  # Filtros de limpieza aplicados en la fase de procesamiento.
+  limpieza:
+    eliminar_duplicados: true
+    eliminar_retuits: true          # los RT no son texto propio del ministro
+    eliminar_respuestas: false      # decidir y documentar en la bitácora
+    eliminar_enlaces: false         # conservar y marcar, no borrar
+    normalizar_hashtags: true
+    longitud_minima_caracteres: 1
+
+# -----------------------------------------------------------------------------
+# LLMs
+# -----------------------------------------------------------------------------
+llm:
+  # Caché en disco: cada (modelo, prompt, texto) se guarda una sola vez.
+  # Es la pieza que hace reproducible y barata la fase de anotación.
+  cache: true
+  cache_dir: "data/interim/llm_responses"
+  formato_cache: "jsonl"
+  max_reintentos: 5
+  espera_base_segundos: 2         # backoff exponencial
+  timeout_segundos: 90
+  concurrencia: 4
+  temperatura: 0.0                # 0 para maximizar reproducibilidad
+  max_tokens_salida: 1024
+  semilla: 20260101               # se envía si el proveedor lo soporta
+  # Registro de cada llamada (modelo, versión, prompt_hash, tokens, coste).
+  registrar_llamadas: true
+  fichero_registro: "logs/llamadas_llm.jsonl"
+
+  # Un bloque por modelo. `activo: false` lo deja documentado sin ejecutarlo.
+  # La clave de API se lee de la variable de entorno indicada en `api_key_env`.
+  modelos:
+    - id: "simulado"
+      proveedor: "simulado"
+      modelo: "simulado-v1"
+      api_key_env: ""
+      activo: true
+    - id: "openai_gpt4o_mini"
+      proveedor: "openai"
+      modelo: "gpt-4o-mini"
+      api_key_env: "OPENAI_API_KEY"
+      activo: true
+    - id: "openai_gpt4o"
+      proveedor: "openai"
+      modelo: "gpt-4o"
+      api_key_env: "OPENAI_API_KEY"
+      activo: false
+    - id: "anthropic_sonnet"
+      proveedor: "anthropic"
+      modelo: "claude-sonnet-4-5"
+      api_key_env: "ANTHROPIC_API_KEY"
+      activo: false
+    - id: "google_gemini_flash"
+      proveedor: "google"
+      modelo: "gemini-2.5-flash"
+      api_key_env: "GOOGLE_API_KEY"
+      activo: false
+    - id: "mistral_small"
+      proveedor: "mistral"
+      modelo: "mistral-small-latest"
+      api_key_env: "MISTRAL_API_KEY"
+      activo: false
+    - id: "deepseek_chat"
+      proveedor: "deepseek"
+      modelo: "deepseek-chat"
+      api_key_env: "DEEPSEEK_API_KEY"
+      activo: false
+    - id: "openrouter"
+      proveedor: "openrouter"
+      modelo: "qwen/qwen3-235b-a22b"
+      api_key_env: "OPENROUTER_API_KEY"
+      activo: false
+    - id: "openrouter_jev"
+      proveedor: "openrouter"
+      modelo: "typesafe/jev-1.13"
+      api_key_env: "OPENROUTER_API_KEY"
+      activo: true
+
+# -----------------------------------------------------------------------------
+# Tareas de anotación / análisis
+# -----------------------------------------------------------------------------
+analisis:
+  # Cada tarea referencia un prompt de docs/prompts y un esquema de salida.
+  tareas:
+    - id: "tema"
+      prompt: "tema_v1.md"
+      esquema: "tema_v1.schema.json"
+      activo: true
+    - id: "tono"
+      prompt: "tono_v1.md"
+      esquema: "tono_v1.schema.json"
+      activo: true
+    - id: "funcion_politica"
+      prompt: "funcion_politica_v1.md"
+      esquema: "funcion_politica_v1.schema.json"
+      activo: false
+    - id: "marco"
+      prompt: "marco_v1.md"
+      esquema: "marco_v1.schema.json"
+      activo: false
+
+  # Fiabilidad entre anotadores (humano-LLM y LLM-LLM).
+  fiabilidad:
+    metricas: ["krippendorff_alpha", "cohen_kappa"]
+    nivel_alpha: "ordinal"
+    muestra_auditoria_humana: 200   # tuits revisados a mano
+
+  # Muestreo para abaratar la fase de anotación con LLM.
+  # Estrategia: asignación igual por estrato (username × legislatura).
+  # Todos los ministros y legislaturas tienen el mismo peso en la muestra,
+  # lo que hace comparables los resultados entre cuentas.
+  muestreo:
+    activo: true
+    n_por_estrato: 10        # tuits por estrato (si hay menos, se toman todos)
+    estratos: ["username", "legislatura"]
+    total_esperado: 460      # 46 estratos × 10 tuits
+    fichero_salida: "data/interim/muestra_estratificada.parquet"
+    fichero_informe: "data/interim/muestra_estratificada_informe.csv"
+
+# -----------------------------------------------------------------------------
+# Registro de ejecución
+# -----------------------------------------------------------------------------
+logging:
+  nivel: "INFO"
+  formato: "%(asctime)s | %(levelname)-8s | %(name)s | %(message)s"
+  fichero: "logs/proyecto.log"
+  rotacion_max_bytes: 5242880
+  rotacion_backups: 3
+
+# -----------------------------------------------------------------------------
+# Informes (Quarto)
+# -----------------------------------------------------------------------------
+quarto:
+  directorio_salida: "reports/_build"
+  formatos: ["html", "pdf"]
+  ejecutar: true
+  congelar: "auto"     # reutiliza resultados si el .qmd no cambia

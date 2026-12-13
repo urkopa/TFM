@@ -1,0 +1,43 @@
+# =============================================================================
+# Proyecto Quarto (equivalente a R Markdown para Python)
+# Renderizar todo:   quarto render
+# Renderizar uno:    quarto render reports/index.qmd
+# =============================================================================
+project:
+  type: default
+  output-dir: reports/_build
+  execute-dir: project
+  render:
+    - "reports/*.qmd"
+
+execute:
+  enabled: true
+  # "auto": reutiliza resultados si el .qmd no ha cambiado (carpeta _freeze/).
+  # Es la barrera que evita re-ejecutar chunks al renderizar: si el código no
+  # cambia, Quarto sirve el resultado congelado sin ejecutar nada.
+  freeze: auto
+  echo: true
+  warning: false
+  message: false
+
+jupyter: python3
+
+lang: es
+
+format:
+  html:
+    theme: cosmo
+    toc: true
+    toc-depth: 3
+    toc-title: "Contenidos"
+    number-sections: true
+    code-fold: true
+    code-summary: "Ver código"
+    embed-resources: true
+    fig-cap-location: bottom
+    tbl-cap-location: top
+  # PDF desactivado por defecto: requiere TinyTeX (`quarto install tinytex`).
+  # pdf:
+  #   documentclass: scrreprt
+  #   number-sections: true
+  #   toc: true

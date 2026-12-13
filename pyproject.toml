@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tuits-ia"
+version = "0.1.0"
+description = "Análisis de los tuits de los ministros del Gobierno de España (XIV y XV legislatura)"
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "Urko Peña Alonso", email = "urkopa@gmail.com" }]
+license = { text = "Proprietary" }
+# Las dependencias se instalan con `pip install -r requirements.txt`.
+# Se dejan vacías aquí para que `pip install -e .` no falle al resolver
+# paquetes opcionales (spacy, pingouin...) en entornos nuevos.
+dependencies = []
+
+[project.scripts]
+tuits-ia = "tuits_ia.cli:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]

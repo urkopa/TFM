@@ -1,0 +1,338 @@
+---
+title: "Análisis de los tuits de los ministros del Gobierno de España"
+subtitle: "XIV y XV legislatura"
+author: "Urko Peña Alonso"
+date: today
+date-format: "D [de] MMMM [de] YYYY"
+abstract: |
+  Documento de trabajo del proyecto de fin de máster. Esta primera versión
+  verifica que la infraestructura reproducible (Quarto + Python) está operativa
+  y que la configuración del proyecto se carga correctamente.
+---
+
+```{python}
+#| label: setup
+#| include: false
+import os
+import sys
+from pathlib import Path
+
+# Blindaje: este informe NUNCA debe llamar a un proveedor de LLM.
+# Si algún chunk intentara una llamada real, fallaría en vez de gastar tokens.
+os.environ["PROJECT_OFFLINE"] = "1"
+
+RAIZ = Path.cwd()
+if str(RAIZ / "src") not in sys.path:
+    sys.path.insert(0, str(RAIZ / "src"))
+
+from tuits_ia.config import cargar_config
+from tuits_ia.prompts import listar_prompts
+
+cfg = cargar_config()
+```
+
+## Estado del proyecto
+
+```{python}
+#| label: tbl-estado
+#| tbl-cap: "Parámetros principales de la configuración."
+import pandas as pd
+
+pd.DataFrame(
+    {
+        "parámetro": ["Proyecto", "Semilla", "Legislaturas", "Temperatura LLM", "Caché LLM"],
+        "valor": [
+            cfg.obtener("project.nombre"),
+            cfg.semilla,
+            ", ".join(str(x) for x in cfg.obtener("corpus.legislaturas")),
+            cfg.obtener("llm.temperatura"),
+            cfg.obtener("llm.cache"),
+        ],
+    }
+)
+```
+
+## Prompts versionados
+
+```{python}
+#| label: tbl-prompts
+#| tbl-cap: "Prompts disponibles y su hash de versión."
+pd.DataFrame(
+    [{"id": p.id, "versión": p.version, "hash": p.hash, "fichero": p.ruta.name} for p in listar_prompts(cfg)]
+)
+```
+
+## Muestreo aleatorio estratificado
+
+El corpus completo contiene 128.607 tuits de 34 ministros en dos legislaturas
+(XIV y XV). Para la fase de anotación con LLM se extrae una **muestra
+aleatoria estratificada con asignación igual** con los siguientes criterios:
+
+- **Estrato**: cuenta (`username`) × legislatura — 46 estratos en total.
+- **Asignación**: **10 tuits por estrato** (asignación igual), independientemente
+  del volumen de cada cuenta. Si un estrato tiene menos de 10 tuits disponibles,
+  se toman todos.
+- **Justificación**: la asignación igual garantiza que todos los ministros y
+  todas las legislaturas tienen el mismo peso en la muestra, haciendo
+  comparables los resultados entre cuentas con independencia de su actividad.
+- **Total**: 46 estratos × 10 = **460 tuits**.
+- **Semilla**: `20260101` (fijada en `config/config.yaml → project.semilla`).
+- **Script**: `scripts/muestreo_estratificado.py`.
+
+El muestreo se ejecutó externamente y no se repetirá al renderizar este informe:
+
+```{python}
+#| eval: false
+#| echo: true
+# Comando que se ejecutó una sola vez:
+# python scripts/muestreo_estratificado.py
+```
+
+```{python}
+#| label: tbl-muestreo
+#| tbl-cap: "Resumen del muestreo estratificado por cuenta y legislatura."
+from tuits_ia.io import leer_tabla
+
+ruta_informe = cfg.ruta("datos_interim") / "muestra_estratificada_informe.csv"
+
+if ruta_informe.exists():
+    df_informe = leer_tabla(ruta_informe)
+
+    total_disponibles = df_informe["tuits_disponibles"].sum()
+    total_muestreados = df_informe["tuits_muestreados"].sum()
+    n_estratos = len(df_informe)
+    n_por_estrato = 10
+
+    print(f"Corpus completo     : {total_disponibles:,} tuits")
+    print(f"Estratos            : {n_estratos}  (username × legislatura)")
+    print(f"Tuits por estrato   : {n_por_estrato}  (asignación igual)")
+    print(f"Total muestra       : {total_muestreados:,} tuits")
+    print(f"Semilla aleatoria   : 20260101")
+
+    df_informe.rename(columns={
+        "username": "Cuenta",
+        "legislatura": "Legislatura",
+        "tuits_disponibles": "Disponibles",
+        "tuits_muestreados": "Muestreados",
+        "muestreo_completo": "Íntegro",
+    })
+else:
+    print("Informe de muestreo no encontrado. Ejecuta: python scripts/muestreo_estratificado.py")
+```
+
+```{python}
+#| label: fig-muestreo
+#| fig-cap: "Tuits disponibles por estrato (escala logarítmica). La línea roja marca el límite de 10 tuits muestreados por estrato."
+#| fig-width: 10
+#| fig-height: 7
+import matplotlib.pyplot as plt
+import numpy as np
+
+if ruta_informe.exists():
+    df_plot = df_informe.copy()
+    df_plot["etiqueta"] = df_plot["username"] + " (" + df_plot["legislatura"] + ")"
+    df_plot = df_plot.sort_values("tuits_disponibles", ascending=True)
+
+    fig, ax = plt.subplots(figsize=(10, 7))
+    y = np.arange(len(df_plot))
+    ax.barh(y, df_plot["tuits_disponibles"], color="#90CAF9", label="Disponibles en corpus")
+    ax.axvline(10, color="#E53935", linestyle="--", linewidth=1.2, label="Muestreados por estrato (10)")
+    ax.set_xscale("log")
+    ax.set_yticks(y)
+    ax.set_yticklabels(df_plot["etiqueta"], fontsize=7.5)
+    ax.set_xlabel("Número de tuits (escala logarítmica)")
+    ax.legend()
+    ax.set_title("Volumen del corpus por estrato y límite de muestreo")
+    plt.tight_layout()
+    plt.show()
+else:
+    print("Sin datos.")
+```
+
+## Resultados de la anotación
+
+Esta sección **solo lee** el parquet que generó `python -m tuits_ia anotar`.
+No hay ninguna llamada a un LLM aquí: si el fichero no existe, se indica y se
+sigue adelante.
+
+```{python}
+#| label: tbl-anotaciones
+#| tbl-cap: "Anotaciones disponibles en disco."
+from tuits_ia.io import leer_tabla
+
+directorio = cfg.ruta("datos_interim") / "anotaciones"
+ficheros = sorted(directorio.glob("*.parquet")) if directorio.exists() else []
+
+if not ficheros:
+    print("Todavía no hay anotaciones. Ejecuta:")
+    print("  python -m tuits_ia anotar --entrada <corpus.parquet> --tarea tema --modelo <id>")
+    tabla_resumen = pd.DataFrame({"aviso": ["sin anotaciones en data/interim/anotaciones/"]})
+else:
+    resumen = []
+    for fichero in ficheros:
+        df = leer_tabla(fichero)
+        resumen.append(
+            {
+                "fichero": fichero.name,
+                "filas": len(df),
+                "tarea": df["tarea"].iloc[0] if "tarea" in df else "",
+                "modelo": df["modelo"].iloc[0] if "modelo" in df else "",
+                "prompt_hash": df["prompt_hash"].iloc[0] if "prompt_hash" in df else "",
+                "errores": int(df["error"].notna().sum()) if "error" in df else 0,
+            }
+        )
+    tabla_resumen = pd.DataFrame(resumen)
+
+# La expresión debe quedar a nivel de celda para que Jupyter la muestre.
+tabla_resumen
+```
+
+```{python}
+#| label: fig-distribucion
+#| fig-cap: "Distribución de la etiqueta principal por modelo."
+#| fig-width: 8
+#| fig-height: 4
+import matplotlib.pyplot as plt
+
+if ficheros:
+    partes = []
+    for fichero in ficheros:
+        df = leer_tabla(fichero)
+        if "etiqueta" in df and df["etiqueta"].notna().any():
+            conteo = df["etiqueta"].value_counts().rename_axis("etiqueta").reset_index(name="n")
+            conteo["modelo"] = df["modelo"].iloc[0] if "modelo" in df else fichero.stem
+            partes.append(conteo)
+    if partes:
+        datos = pd.concat(partes, ignore_index=True)
+        tabla = datos.pivot_table(index="etiqueta", columns="modelo", values="n", fill_value=0)
+        tabla.plot(kind="barh", figsize=(8, 4))
+        plt.xlabel("Número de tuits")
+        plt.ylabel("")
+        plt.tight_layout()
+        plt.show()
+    else:
+        print("Sin etiquetas que representar.")
+else:
+    print("Sin datos todavía.")
+```
+
+## Clasificación temática de la muestra
+
+Clasificación de los 460 tuits de la muestra estratificada con la tarea `tema`
+(prompt `tema_v1`) y el modelo `gpt-4o-mini`. La anotación se hizo una sola vez con
+`scripts/clasificar_muestra.py`; esta sección **solo lee** el CSV resultante, que
+conserva `tweet_id` para volver a unir cada etiqueta con el tuit original.
+
+```{python}
+#| label: tbl-tema
+#| tbl-cap: "Tuits por tema (gpt-4o-mini, tarea tema)."
+ruta_tema = cfg.ruta("datos_processed") / "muestra_estratificada_tema__openai_gpt4o_mini.csv"
+
+if ruta_tema.exists():
+    clasif = pd.read_csv(ruta_tema, dtype={"tweet_id": str})
+    tabla_tema = (
+        clasif["etiqueta"].value_counts().rename_axis("tema").reset_index(name="tuits")
+    )
+    tabla_tema["%"] = (100 * tabla_tema["tuits"] / len(clasif)).round(1)
+else:
+    clasif = None
+    tabla_tema = pd.DataFrame({"aviso": [f"no existe {ruta_tema.name}"]})
+
+tabla_tema
+```
+
+```{python}
+#| label: fig-tema-legislatura
+#| fig-cap: "Distribución temática por legislatura (porcentaje de tuits)."
+#| fig-width: 9
+#| fig-height: 5
+if clasif is not None:
+    pct = (
+        pd.crosstab(clasif["etiqueta"], clasif["legislatura"], normalize="columns") * 100
+    ).sort_values(clasif["legislatura"].sort_values().iloc[0], ascending=True)
+    pct.plot(kind="barh", figsize=(9, 5))
+    plt.xlabel("% de tuits de la legislatura")
+    plt.ylabel("")
+    plt.tight_layout()
+    plt.show()
+else:
+    print("Sin datos todavía.")
+```
+
+Avisos: la categoría `otro` agrupa buena parte de los retuits y de los tuits
+con solo menciones, y las etiquetas no se han contrastado todavía con una
+revisión manual.
+
+## Clasificación temática del corpus completo
+
+La misma tarea `tema` se aplica al corpus completo (128.607 tuits) con el modelo
+`typesafe/jev-1.13` de OpenRouter. Este modelo no es un modelo de chat: es un
+modelo de decisiones que responde en el endpoint `POST /api/alpha/decisions` con
+respuestas tipadas (`choice`, `score`) y sus probabilidades, sin generar texto
+libre. Por eso el catálogo de 14 temas se envía como una pregunta `choice` y la
+claridad del tema como una pregunta `score` de cuatro niveles; la `confianza`
+publicada es la media entre la `confidence` del `choice` y el `score`
+normalizado a [0, 1].
+
+Consecuencia para las columnas de salida: `evidencia` y `razonamiento` quedan
+vacías, porque jev-1.13 no puede devolver texto (el tipo `box`, que sí lo
+permitiría, solo existe desde jev-1.14).
+
+La anotación se ejecutó una sola vez con:
+
+```{python}
+#| eval: false
+#| echo: true
+# python scripts/clasificar_corpus_jev.py
+```
+
+El script escribe la caché de cada respuesta en
+`data/interim/llm_responses/openrouter_jev_corpus.jsonl` en el momento en que
+llega, y reescribe el CSV y el JSON cada 500 tuits. Si la ejecución se
+interrumpe, al relanzarla se saltan todos los tuits ya anotados y continúa donde
+lo dejó, sin repetir llamadas ni perder trabajo.
+
+```{python}
+#| label: tbl-corpus-tema
+#| tbl-cap: "Tuits por tema en el corpus completo (jev-1.13, tarea tema)."
+ruta_corpus = cfg.ruta("datos_processed") / "corpus_tema__openrouter_jev.csv"
+
+if ruta_corpus.exists():
+    corpus = pd.read_csv(ruta_corpus, dtype={"tweet_id": str})
+    tabla_corpus = (
+        corpus["etiqueta"].value_counts().rename_axis("tema").reset_index(name="tuits")
+    )
+    tabla_corpus["%"] = (100 * tabla_corpus["tuits"] / len(corpus)).round(1)
+    print(f"Tuits anotados      : {len(corpus):,}")
+    print(f"Errores             : {int(corpus['error'].notna().sum()):,}")
+    print(f"Sin etiqueta        : {int(corpus['etiqueta'].isna().sum()):,}")
+else:
+    corpus = None
+    tabla_corpus = pd.DataFrame({"aviso": [f"no existe {ruta_corpus.name}"]})
+
+tabla_corpus
+```
+
+```{python}
+#| label: fig-corpus-tema-legislatura
+#| fig-cap: "Distribución temática por legislatura en el corpus completo (porcentaje de tuits)."
+#| fig-width: 9
+#| fig-height: 5
+if corpus is not None and corpus["etiqueta"].notna().any():
+    pct_corpus = (
+        pd.crosstab(corpus["etiqueta"], corpus["legislatura"], normalize="columns") * 100
+    ).sort_values(corpus["legislatura"].sort_values().iloc[0], ascending=True)
+    pct_corpus.plot(kind="barh", figsize=(9, 5))
+    plt.xlabel("% de tuits de la legislatura")
+    plt.ylabel("")
+    plt.tight_layout()
+    plt.show()
+else:
+    print("Sin datos todavía.")
+```
+
+## Siguientes pasos
+
+1. Revisar manualmente una submuestra de las etiquetas y decidir el tratamiento de los retuits.
+2. Anotar la tarea `tono` y, si procede, repetir con otro modelo para medir la fiabilidad entre modelos.
+3. Completar la anotación del corpus y comparar su distribución temática con la de la muestra de 460 tuits.

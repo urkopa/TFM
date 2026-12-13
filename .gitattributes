@@ -1,0 +1,26 @@
+# Normaliza los finales de línea en el repositorio (equipos Windows/macOS/Linux).
+* text=auto eol=lf
+
+# Binarios y datos
+*.parquet binary
+*.feather binary
+*.xlsx binary
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.zip binary
+
+# Ficheros de datos que sí se versionan como texto
+*.csv text eol=lf
+*.jsonl text eol=lf
+*.json text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.md text eol=lf
+*.qmd text eol=lf
+*.py text eol=lf
+
+# Evita diffs inútiles en ficheros generados
+reports/_build/** -diff
+*.ipynb -diff

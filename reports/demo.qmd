@@ -1,0 +1,169 @@
+---
+title: "Análisis de tuits de ministros del Gobierno de España"
+subtitle: "XIV y XV legislatura — documento de demostración del TFM"
+author: "Urko Peña Alonso"
+date: today
+date-format: "D [de] MMMM [de] YYYY"
+format:
+  html:
+    theme: cosmo
+    toc: true
+    toc-depth: 3
+    toc-title: "Contenidos"
+    number-sections: true
+    code-fold: true
+    code-summary: "Ver código"
+    embed-resources: true
+    fig-cap-location: bottom
+    tbl-cap-location: top
+    fig-format: svg
+---
+
+```{python}
+#| label: setup
+#| include: false
+import os
+import sys
+from pathlib import Path
+
+os.environ["PROJECT_OFFLINE"] = "1"
+
+RAIZ = Path.cwd()
+if str(RAIZ / "src") not in sys.path:
+    sys.path.insert(0, str(RAIZ / "src"))
+
+from tuits_ia.config import cargar_config
+from tuits_ia.io import leer_tabla
+import pandas as pd
+import matplotlib.pyplot as plt
+import numpy as np
+
+cfg = cargar_config()
+```
+
+## Corpus
+
+El conjunto de datos contiene los tuits publicados por los ministros y ministras del
+Gobierno de España durante la **XIV legislatura** (2020–2023) y la **XV legislatura**
+(2023–2026).
+
+```{python}
+#| label: tbl-corpus
+#| tbl-cap: "Resumen del corpus completo."
+ruta_csv = RAIZ / "data" / "raw" / "Ministros_XIV_XV.csv"
+df_raw = pd.read_csv(ruta_csv, dtype=str)
+
+resumen_corpus = pd.DataFrame({
+    "": ["Total de tuits", "Ministros únicos", "Legislaturas", "Periodo"],
+    "Valor": [
+        f"{len(df_raw):,}",
+        str(df_raw['username'].nunique()),
+        "XIV y XV",
+        f"{df_raw['date'].min()[:10]}  →  {df_raw['date'].max()[:10]}"
+    ]
+})
+resumen_corpus
+```
+
+```{python}
+#| label: tbl-tuits-por-legislatura
+#| tbl-cap: "Número de tuits por ministro y legislatura."
+df_raw['legislatura'] = df_raw['legislatura'].str.strip()
+conteo = df_raw.groupby(['username', 'legislatura']).size().reset_index(name='tuits')
+pivot = conteo.pivot(index='username', columns='legislatura', values='tuits').fillna(0).astype(int)
+pivot.columns.name = None
+pivot.index.name = "Cuenta"
+pivot["Total"] = pivot.sum(axis=1)
+pivot.sort_values("Total", ascending=False)
+```
+
+## Muestreo estratificado
+
+Para la fase de anotación con LLM se extrae una **muestra aleatoria
+estratificada con asignación igual**:
+
+- **Estrato**: cuenta (`username`) × legislatura — 46 estratos
+- **Asignación**: **10 tuits por estrato** (asignación igual), lo que garantiza
+  que todos los ministros y legislaturas tienen el mismo peso en la muestra
+- **Total**: 46 × 10 = **460 tuits**
+- **Semilla aleatoria**: `20260101` (reproducible)
+- **Script**: `scripts/muestreo_estratificado.py`
+
+```{python}
+#| eval: false
+#| echo: true
+# Ejecutado una sola vez (no se repite al renderizar):
+# python scripts/muestreo_estratificado.py
+```
+
+```{python}
+#| label: tbl-muestreo
+#| tbl-cap: "Resumen del muestreo estratificado."
+ruta_informe = cfg.ruta("datos_interim") / "muestra_estratificada_informe.csv"
+df_inf = leer_tabla(ruta_informe)
+
+totales = pd.DataFrame({
+    "": ["Estratos totales", "Tuits por estrato (asignación igual)", "Total tuits muestreados", "Semilla"],
+    "Valor": [
+        str(len(df_inf)),
+        "10",
+        f"{df_inf['tuits_muestreados'].sum():,}",
+        "20260101"
+    ]
+})
+totales
+```
+
+```{python}
+#| label: tbl-muestreo-detalle
+#| tbl-cap: "Detalle del muestreo por cuenta y legislatura."
+df_inf.rename(columns={
+    "username": "Cuenta",
+    "legislatura": "Legislatura",
+    "tuits_disponibles": "Disponibles",
+    "tuits_muestreados": "Muestreados",
+    "muestreo_completo": "Íntegro",
+})
+```
+
+## Infraestructura reproducible
+
+El proyecto está diseñado para que cualquier investigador pueda reproducir
+los resultados desde cero siguiendo estos pasos:
+
+| Paso | Comando | Coste |
+|------|---------|-------|
+| Instalar dependencias | `pip install -r requirements.txt` | — |
+| Comprobar configuración | `python -m tuits_ia check` | — |
+| Muestreo estratificado | `python scripts/muestreo_estratificado.py` | — |
+| Anotación con LLM | `python -m tuits_ia anotar --tarea tema --modelo <id>` | tokens API |
+| Generar informe | `quarto render` | — |
+
+La anotación con LLM se ejecuta **fuera** del informe Quarto. Los resultados
+quedan en disco y se cachean: repetir la anotación no consume tokens adicionales.
+La variable de entorno `PROJECT_OFFLINE=1` (activa en todos los `.qmd`)
+garantiza que un `quarto render` nunca puede hacer llamadas a la API por error.
+
+## Estado actual del análisis
+
+```{python}
+#| label: tbl-estado-analisis
+#| tbl-cap: "Fases del proyecto y su estado actual."
+pd.DataFrame({
+    "Fase": [
+        "0 · Estructura y reproducibilidad",
+        "1 · Corpus y muestreo",
+        "2 · Anotación con LLM",
+        "3 · Análisis y visualizaciones",
+        "4 · Redacción y defensa",
+    ],
+    "Estado": ["✅ Completada", "✅ Completada", "⬜ Pendiente", "⬜ Pendiente", "⬜ Pendiente"],
+    "Resultado": [
+        "Paquete tuits_ia, caché, CLI, Quarto",
+        f"21.796 tuits, 46 estratos, semilla 20260101",
+        "—",
+        "—",
+        "—",
+    ]
+})
+```
