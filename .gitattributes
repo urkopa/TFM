@@ -10,6 +10,7 @@
 *.jpg binary
 *.jpeg binary
 *.zip binary
+*.xz binary
 
 # Ficheros de datos que sí se versionan como texto
 *.csv text eol=lf
@@ -24,3 +25,7 @@
 # Evita diffs inútiles en ficheros generados
 reports/_build/** -diff
 *.ipynb -diff
+
+# Entregables: se conservan los bytes originales, sin normalizar finales de línea.
+# Va al final a propósito: en .gitattributes gana la última regla que coincide.
+data/entregable/** -text
